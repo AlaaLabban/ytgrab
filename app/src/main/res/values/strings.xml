@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">YTGrab</string>
+    <string name="tagline">Paste or share a YouTube link. Files go to Download/YTGrab.</string>
+    <string name="url_hint">YouTube link</string>
+    <string name="paste">Paste from clipboard</string>
+    <string name="format_video">Video (MP4)</string>
+    <string name="format_audio">Audio (M4A)</string>
+    <string name="download">Download</string>
+    <string name="cancel">Cancel</string>
+    <string name="open">Open</string>
+    <string name="update">Update yt-dlp</string>
+    <string name="engine_version">yt-dlp %1$s</string>
+    <string name="status_starting">Preparing the download engine (first launch takes a few seconds)…</string>
+    <string name="status_idle">Ready.</string>
+    <string name="status_done">✓ Saved to Download/YTGrab\n%1$s (%2$s)</string>
+</resources>
