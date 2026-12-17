@@ -1,10 +1,14 @@
 <resources>
     <style name="Theme.YTGrab" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#C62828</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#FFDAD6</item>
-        <item name="colorOnPrimaryContainer">#410002</item>
-        <item name="colorSecondaryContainer">#FFDAD6</item>
-        <item name="colorOnSecondaryContainer">#410002</item>
+        <item name="colorPrimary">@color/md_primary</item>
+        <item name="colorOnPrimary">@color/md_on_primary</item>
+        <item name="colorPrimaryContainer">@color/md_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/md_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/md_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/md_on_primary_container</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
     </style>
 </resources>

@@ -1,0 +1,3 @@
+<resources>
+    <dimen name="selected_stroke">2dp</dimen>
+</resources>

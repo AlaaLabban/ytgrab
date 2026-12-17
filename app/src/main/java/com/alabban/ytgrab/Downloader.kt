@@ -24,10 +24,23 @@ data class Quality(
 ) {
     val isH264 get() = codec == "H.264"
     val name get() = "${height}p" + if (fps > 30) "$fps" else ""
+
+    /** Plain-language name for people who don't think in pixels. */
+    val friendlyName get() = when {
+        height >= 2160 -> "4K Ultra HD"
+        height >= 1440 -> "2K Quad HD"
+        height >= 1080 -> "Full HD"
+        height >= 720 -> "HD"
+        height >= 480 -> "Standard"
+        height >= 360 -> "Low"
+        else -> "Very low"
+    }
 }
 
 data class VideoDetails(
     val title: String,
+    val channel: String,
+    val thumbnailUrl: String?,
     val durationSec: Int,
     val qualities: List<Quality>,   // highest first
     val infoFile: File,             // yt-dlp's JSON, reused so the download skips a second lookup
@@ -121,6 +134,8 @@ object Downloader {
         if (qualities.isEmpty()) error("No downloadable video formats found")
         return VideoDetails(
             title = info.optString("title", "video"),
+            channel = info.optString("channel", info.optString("uploader", "")),
+            thumbnailUrl = info.optString("thumbnail").takeIf { it.startsWith("http") },
             durationSec = duration,
             qualities = qualities,
             infoFile = infoFile,

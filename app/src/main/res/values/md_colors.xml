@@ -1,0 +1,7 @@
+<resources>
+    <color name="md_primary">#B3261E</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#FFDAD6</color>
+    <color name="md_on_primary_container">#410002</color>
+    <bool name="light_bars">true</bool>
+</resources>
