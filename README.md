@@ -1,44 +1,92 @@
-# YTGrab
+<div align="center">
 
-A small Android app that downloads YouTube videos (MP4) or audio (M4A) **entirely on the phone**,
-no server involved. Paste a link, or tap **Share → YTGrab** in the YouTube app.
-Files land in `Download/YTGrab`.
+# 📥 YTGrab
 
-<img src="docs/screenshot.png" width="260" alt="YTGrab after a download"> <img src="docs/quality-picker.png" width="260" alt="Choosing a resolution">
+**Save YouTube videos and music to your Android phone.**
+Free · no ads · no account · works right on your phone.
 
-## How it works
+<a href="https://github.com/AlaaLabban/ytgrab/releases/latest/download/YTGrab.apk"><b>⬇️ Download YTGrab for Android</b></a>
 
-- [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) 0.18.1 bundles Python, **yt-dlp**,
-  **ffmpeg** and **QuickJS** (which yt-dlp uses to solve YouTube's JavaScript challenges) inside the APK.
-- **Pick the resolution:** for video, YTGrab first asks YouTube which formats exist and shows one row per
-  resolution (144p up to 2160p, 60 fps where offered) with its codec and estimated size.
-  Each row prefers **H.264**, then VP9, then AV1. The highest H.264 option (usually 1080p) is marked
-  *Recommended*, because it plays on every phone; above 1080p YouTube only offers VP9/AV1.
-- The chosen video track is merged with M4A audio into one `.mp4` named `… [id] 720p.mp4`.
-  The format lookup is reused for the download (`--load-info-json`), so YouTube is queried once.
-- Audio: best audio track, saved as `.m4a`.
-- Saved through **MediaStore**, so it needs no storage permission (Android 10+).
-- **Update yt-dlp** pulls the latest stable yt-dlp from GitHub. Use it whenever YouTube downloads
-  start failing.
+<img src="docs/home.png" width="230" alt="YTGrab home screen">&nbsp;
+<img src="docs/choose-quality.png" width="230" alt="Choosing a quality">&nbsp;
+<img src="docs/saved.png" width="230" alt="Video saved">
 
-## Build
+</div>
 
-Requires JDK 17 and the Android SDK (`local.properties` → `sdk.dir`).
+---
+
+## Install (about 1 minute)
+
+1. **On your Android phone**, tap the download link above.
+   *Reading this on a computer? Scan this with your phone's camera:*
+
+   <img src="docs/download-qr.png" width="140" alt="QR code to download YTGrab">
+
+2. When it finishes, tap **Open** (or find **YTGrab.apk** in your Downloads).
+3. If your phone says it **can't install apps from this source**, tap **Settings**, turn on
+   **Allow from this source**, then go back and tap **Install**.
+4. If Google shows a warning about an **unknown app**, tap **More details → Install anyway**.
+   This happens with every app that isn't from the Play Store.
+
+That's it. Open **YTGrab** from your home screen.
+
+> Needs Android 10 or newer. The app is about 100 MB because the downloader is built in.
+
+## How to use it
+
+**The easy way:** in the **YouTube app**, tap **Share** under a video and choose **YTGrab**.
+
+**Or:** copy a YouTube link, open YTGrab and tap the 📋 icon to paste it.
+
+Then:
+
+1. Choose **Video** or **Audio only** (for music or podcasts).
+2. Tap **Download**.
+3. For video, pick a quality. Not sure? Choose the one marked **Best choice**.
+   It looks sharp and plays on every phone.
+
+Your files go to the **Downloads › YTGrab** folder. Open them with the **Files** app,
+or tap **Play** / **Share** straight from YTGrab.
+
+## Questions
+
+**A download stopped working?**
+YouTube changes things now and then. YTGrab updates itself once a day, but you can tap
+**Update** at the bottom of the screen and try again.
+
+**Why isn't it on the Google Play Store?**
+Google doesn't allow YouTube downloaders there, so you install it from this page instead.
+
+**What do the qualities mean?**
+Bigger numbers look sharper but take more space. **720p** is fine for a phone screen,
+**1080p** is great on a TV. Options marked *needs a newer phone* may stutter on older phones.
+
+**Is it safe?**
+YTGrab has no ads, no tracking and no account. It only talks to YouTube, and to GitHub
+when it updates its downloader. All of its code is on this page for anyone to check.
+
+**Updating YTGrab:** download the newest version from the link above and install it.
+Your settings and files stay as they are.
+
+---
+
+Please download only videos you have the right to keep, and support the creators you enjoy.
+
+<details>
+<summary><b>For developers</b></summary>
+
+Kotlin, Material 3. Downloads run on the phone with
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) via
+[youtubedl-android](https://github.com/JunkFood02/youtubedl-android), which bundles Python,
+ffmpeg and QuickJS. Files are saved through MediaStore, so the app needs no storage permission.
 
 ```bash
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The APK is ~106 MB because it carries Python and ffmpeg for two CPU types (arm64-v8a, armeabi-v7a).
+Release builds are signed with a key referenced by a git-ignored `keystore.properties`.
+Without it, release builds fall back to the debug key.
 
-## Tested (2026-12-18, Android 15 arm64 emulator)
-
-| Test | Result |
-|---|---|
-| Share link from another app → Download (video) | ✅ `Me at the zoo` 19 s MP4 |
-| Audio mode | ✅ 309 kB M4A |
-| Update yt-dlp | ✅ bundled → 2026.12.12 |
-| Full-length video after update | ✅ Rick Astley, 3:33, 1920×1080 H.264 + AAC, 84 MB |
-
-For personal use only; respect YouTube's terms and creators' rights.
+Licensed under [GPL-3.0](LICENSE).
+</details>
