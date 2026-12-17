@@ -27,7 +27,20 @@ class App : Application() {
             runCatching {
                 YoutubeDL.getInstance().init(this@App)
                 FFmpeg.getInstance().init(this@App)
-            }
+            }.also { if (it.isSuccess) autoUpdateEngine() }
         }
+    }
+
+    /**
+     * YouTube changes often and the yt-dlp built into the APK ages, so check for a
+     * newer one at most once a day. People who never tap "Update" still get fixes.
+     * Runs before the UI is told the engine is ready, so it never races a download.
+     */
+    private fun autoUpdateEngine() {
+        val prefs = getSharedPreferences("ytgrab", MODE_PRIVATE)
+        val last = prefs.getLong("lastEngineCheck", 0)
+        if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return
+        runCatching { Downloader.updateEngine(this) }
+            .onSuccess { prefs.edit().putLong("lastEngineCheck", System.currentTimeMillis()).apply() }
     }
 }

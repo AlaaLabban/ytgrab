@@ -19,7 +19,7 @@
     <string name="link_missing">Paste a YouTube link first</string>
 
     <string name="st_starting">Getting ready…</string>
-    <string name="st_starting_detail">The first launch takes a few seconds.</string>
+    <string name="st_starting_detail">Checking for downloader updates. This takes a few seconds.</string>
     <string name="st_fetching">Looking up the video…</string>
     <string name="st_fetching_detail">Finding the available qualities.</string>
     <string name="st_downloading">Downloading %1$s</string>
