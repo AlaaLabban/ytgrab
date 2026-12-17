@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+// Release signing key lives outside the repo; keystore.properties (git-ignored) points at it.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use(::load)
 }
 
 android {
@@ -12,7 +20,7 @@ android {
         minSdk = 29          // Android 10+: MediaStore Downloads needs no storage permission
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         ndk {
             // Real phones are arm64; armeabi-v7a covers older 32-bit ones.
@@ -21,11 +29,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (keystoreProps.isNotEmpty()) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK can be sideloaded straight away.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without keystore.properties (e.g. a fresh clone) fall back to the debug key
+            // so the project still builds; published APKs always use the release key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
