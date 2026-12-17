@@ -4,14 +4,18 @@ A small Android app that downloads YouTube videos (MP4) or audio (M4A) **entirel
 no server involved. Paste a link, or tap **Share → YTGrab** in the YouTube app.
 Files land in `Download/YTGrab`.
 
-<img src="docs/screenshot.png" width="280" alt="YTGrab after a download">
+<img src="docs/screenshot.png" width="260" alt="YTGrab after a download"> <img src="docs/quality-picker.png" width="260" alt="Choosing a resolution">
 
 ## How it works
 
 - [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) 0.18.1 bundles Python, **yt-dlp**,
   **ffmpeg** and **QuickJS** (which yt-dlp uses to solve YouTube's JavaScript challenges) inside the APK.
-- Video: prefers **H.264 + AAC** (`avc1`), merged to one `.mp4`, so it plays on every phone.
-  Up to 1080p, the highest YouTube serves in H.264.
+- **Pick the resolution:** for video, YTGrab first asks YouTube which formats exist and shows one row per
+  resolution (144p up to 2160p, 60 fps where offered) with its codec and estimated size.
+  Each row prefers **H.264**, then VP9, then AV1. The highest H.264 option (usually 1080p) is marked
+  *Recommended*, because it plays on every phone; above 1080p YouTube only offers VP9/AV1.
+- The chosen video track is merged with M4A audio into one `.mp4` named `… [id] 720p.mp4`.
+  The format lookup is reused for the download (`--load-info-json`), so YouTube is queried once.
 - Audio: best audio track, saved as `.m4a`.
 - Saved through **MediaStore**, so it needs no storage permission (Android 10+).
 - **Update yt-dlp** pulls the latest stable yt-dlp from GitHub. Use it whenever YouTube downloads

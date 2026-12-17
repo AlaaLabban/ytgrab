@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.alabban.ytgrab.databinding.ActivityMainBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withContext
 sealed interface UiState {
     data object Starting : UiState
     data object Idle : UiState
+    data object Fetching : UiState
     data class Working(val percent: Float, val eta: Long, val message: String) : UiState
     data class Done(val file: SavedFile) : UiState
     data class Failed(val message: String) : UiState
@@ -96,11 +98,56 @@ class MainActivity : AppCompatActivity() {
             return
         }
         b.urlLayout.error = null
-        val format = selectedFormat()
-        Session.state.value = UiState.Working(0f, -1, "Starting…")
+        when (selectedFormat()) {
+            Format.AUDIO -> runDownload(url, Format.AUDIO)
+            Format.VIDEO -> pickQualityThenDownload(url)
+        }
+    }
+
+    /** Looks up the resolutions this video offers and lets the user choose one. */
+    private fun pickQualityThenDownload(url: String) {
+        Session.state.value = UiState.Fetching
+        lifecycleScope.launch {
+            val details = try {
+                withContext(Dispatchers.IO) { Downloader.fetchDetails(applicationContext, url) }
+            } catch (e: YoutubeDL.CanceledException) {
+                Session.state.value = UiState.Failed("Cancelled"); return@launch
+            } catch (e: Exception) {
+                Session.state.value = UiState.Failed(friendlyError(e)); return@launch
+            }
+            Session.state.value = UiState.Idle
+            showQualityDialog(url, details)
+        }
+    }
+
+    private fun showQualityDialog(url: String, details: VideoDetails) {
+        // The highest H.264 option is the safe default: it plays on every phone.
+        val recommended = details.qualities.firstOrNull { it.isH264 }
+        val labels = details.qualities.map { q ->
+            buildString {
+                append(q.name).append("  ·  ").append(q.codec)
+                if (q.sizeBytes > 0) append("  ·  ~").append(Formatter.formatShortFileSize(this@MainActivity, q.sizeBytes))
+                if (q == recommended) append("\n★ Recommended — plays on any phone")
+                else if (!q.isH264) append("\nMay not play smoothly on older phones")
+            }
+        }.toTypedArray()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.choose_quality, details.title.take(80), formatDuration(details.durationSec)))
+            .setItems(labels) { _, which -> runDownload(url, Format.VIDEO, details, details.qualities[which]) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun formatDuration(sec: Int) =
+        if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+        else "%d:%02d".format(sec / 60, sec % 60)
+
+    private fun runDownload(url: String, format: Format, details: VideoDetails? = null, quality: Quality? = null) {
+        Session.state.value = UiState.Working(0f, -1, quality?.let { "Starting ${it.name}…" } ?: "Starting…")
         app.scope.launch(Dispatchers.IO) {
             Session.state.value = try {
-                val saved = Downloader.download(applicationContext, url, format) { pct, eta, line ->
+                val saved = Downloader.download(applicationContext, url, format, details, quality) { pct, eta, line ->
                     Session.state.value = UiState.Working(pct, eta, line)
                 }
                 UiState.Done(saved)
@@ -146,10 +193,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render(state: UiState) {
-        val busy = state is UiState.Working || state is UiState.Starting
+        val busy = state is UiState.Working || state is UiState.Starting || state is UiState.Fetching
         b.downloadButton.isEnabled = !busy
         b.updateButton.isEnabled = !busy && state !is UiState.Updating
-        b.cancelButton.visibility = if (state is UiState.Working) View.VISIBLE else View.GONE
+        b.cancelButton.visibility =
+            if (state is UiState.Working || state is UiState.Fetching) View.VISIBLE else View.GONE
         b.progress.visibility = if (busy || (state is UiState.Updating && state.message.endsWith("…"))) View.VISIBLE else View.GONE
         b.openButton.visibility = if (state is UiState.Done) View.VISIBLE else View.GONE
 
@@ -159,6 +207,10 @@ class MainActivity : AppCompatActivity() {
                 b.statusText.text = getString(R.string.status_starting)
             }
             UiState.Idle -> b.statusText.text = getString(R.string.status_idle)
+            UiState.Fetching -> {
+                b.progress.isIndeterminate = true
+                b.statusText.text = getString(R.string.status_fetching)
+            }
             is UiState.Working -> {
                 if (state.percent > 0f) {
                     b.progress.isIndeterminate = false

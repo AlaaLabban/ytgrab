@@ -7,11 +7,31 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONObject
 import java.io.File
 
 enum class Format(val label: String) { VIDEO("Video (MP4)"), AUDIO("Audio (M4A)") }
 
 data class SavedFile(val name: String, val uri: Uri, val sizeBytes: Long)
+
+/** One choosable video resolution, backed by a single YouTube video-only format. */
+data class Quality(
+    val formatId: String,
+    val height: Int,
+    val fps: Int,
+    val codec: String,        // "H.264", "VP9", "AV1"
+    val sizeBytes: Long,      // video + the M4A audio it will be merged with; 0 = unknown
+) {
+    val isH264 get() = codec == "H.264"
+    val name get() = "${height}p" + if (fps > 30) "$fps" else ""
+}
+
+data class VideoDetails(
+    val title: String,
+    val durationSec: Int,
+    val qualities: List<Quality>,   // highest first
+    val infoFile: File,             // yt-dlp's JSON, reused so the download skips a second lookup
+)
 
 /**
  * Runs yt-dlp on the phone itself. Files are written to the app's private
@@ -26,25 +46,119 @@ object Downloader {
     private fun workDir(ctx: Context): File =
         File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "work").apply { mkdirs() }
 
+    /**
+     * Asks YouTube which formats exist, without downloading anything, and boils
+     * them down to one entry per resolution.
+     */
+    fun fetchDetails(ctx: Context, url: String): VideoDetails {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--dump-single-json")
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+        }
+        val json = YoutubeDL.getInstance().execute(request, PROCESS_ID).out
+        val infoFile = File(ctx.cacheDir, "info.json").apply { writeText(json) }
+        return parseDetails(JSONObject(json), infoFile)
+    }
+
+    internal fun parseDetails(info: JSONObject, infoFile: File): VideoDetails {
+        val duration = info.optDouble("duration", 0.0).toInt()
+        val formats = info.optJSONArray("formats")
+            ?: error("YouTube returned no formats for this video")
+
+        fun sizeOf(f: JSONObject): Long {
+            val exact = f.optLong("filesize", 0)
+            if (exact > 0) return exact
+            val approx = f.optLong("filesize_approx", 0)
+            if (approx > 0) return approx
+            val kbps = f.optDouble("tbr", 0.0)
+            return if (kbps > 0 && duration > 0) (kbps * 125 * duration).toLong() else 0
+        }
+
+        val all = (0 until formats.length()).map { formats.getJSONObject(it) }
+
+        // The M4A track every video choice is merged with.
+        val audioBytes = all
+            .filter { it.optString("vcodec") == "none" && it.optString("acodec").startsWith("mp4a") }
+            .maxByOrNull { it.optDouble("tbr", 0.0) }
+            ?.let(::sizeOf) ?: 0
+
+        fun codecOf(vcodec: String) = when {
+            vcodec.startsWith("avc1") -> "H.264"
+            vcodec.startsWith("vp09") || vcodec.startsWith("vp9") -> "VP9"
+            vcodec.startsWith("av01") -> "AV1"
+            else -> vcodec.substringBefore('.').uppercase()
+        }
+        // Lower rank wins: H.264 plays on every phone, VP9 on most, AV1 only on recent ones.
+        fun codecRank(c: String) = when (c) { "H.264" -> 0; "VP9" -> 1; "AV1" -> 2; else -> 3 }
+
+        val videoOnly = all.filter {
+            val v = it.optString("vcodec", "none")
+            v != "none" && v.isNotEmpty() &&
+                it.optString("acodec") == "none" &&
+                it.optInt("height", 0) > 0 &&
+                it.optString("protocol").startsWith("http")      // DASH over https, not HLS
+        }
+
+        val qualities = videoOnly
+            .groupBy { it.optInt("height") to (if (it.optDouble("fps", 0.0) > 30) 60 else 30) }
+            .map { (_, group) ->
+                val best = group.minWith(
+                    compareBy<JSONObject> { codecRank(codecOf(it.optString("vcodec"))) }
+                        .thenByDescending { it.optDouble("tbr", 0.0) }
+                )
+                val video = sizeOf(best)
+                Quality(
+                    formatId = best.getString("format_id"),
+                    height = best.optInt("height"),
+                    fps = best.optDouble("fps", 0.0).toInt(),
+                    codec = codecOf(best.optString("vcodec")),
+                    sizeBytes = if (video > 0) video + audioBytes else 0,
+                )
+            }
+            .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
+
+        if (qualities.isEmpty()) error("No downloadable video formats found")
+        return VideoDetails(
+            title = info.optString("title", "video"),
+            durationSec = duration,
+            qualities = qualities,
+            infoFile = infoFile,
+        )
+    }
+
     fun download(
         ctx: Context,
         url: String,
         format: Format,
+        details: VideoDetails? = null,
+        quality: Quality? = null,
         onProgress: (percent: Float, etaSeconds: Long, line: String) -> Unit,
     ): SavedFile {
         val dir = workDir(ctx)
         dir.listFiles()?.forEach { it.deleteRecursively() }   // leftovers from a cancelled run
 
-        val request = YoutubeDLRequest(url).apply {
+        // With the JSON from fetchDetails, yt-dlp skips the (slow) YouTube lookup.
+        val reuseInfo = details != null && details.infoFile.exists()
+        val request = (if (reuseInfo) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)).apply {
+            if (reuseInfo) addOption("--load-info-json", details!!.infoFile.absolutePath)
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--newline")
-            addOption("-o", "${dir.absolutePath}/%(title).150B [%(id)s].%(ext)s")
+            // The resolution goes in the name, so 720p and 1440p copies of one video don't collide.
+            val tag = if (format == Format.VIDEO) " %(height)sp" else ""
+            addOption("-o", "${dir.absolutePath}/%(title).150B [%(id)s]$tag.%(ext)s")
             when (format) {
                 Format.VIDEO -> {
-                    // Prefer H.264 (avc1): every phone can play it in hardware. Plain
-                    // [ext=mp4] lets YouTube hand back AV1, which older phones stutter on.
-                    addOption("-f", "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                    if (quality != null) {
+                        // The exact format picked by the user, merged with M4A audio.
+                        val id = quality.formatId
+                        addOption("-f", "$id+ba[ext=m4a]/$id+ba/b[height<=${quality.height}]")
+                    } else {
+                        // No choice made: prefer H.264 (avc1), which every phone plays in
+                        // hardware. Plain [ext=mp4] lets YouTube hand back AV1.
+                        addOption("-f", "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                    }
                     addOption("--merge-output-format", "mp4")
                 }
                 Format.AUDIO -> {

@@ -12,5 +12,7 @@
     <string name="engine_version">yt-dlp %1$s</string>
     <string name="status_starting">Preparing the download engine (first launch takes a few seconds)…</string>
     <string name="status_idle">Ready.</string>
+    <string name="status_fetching">Getting the available qualities…</string>
+    <string name="choose_quality">%2$s · %1$s</string>
     <string name="status_done">✓ Saved to Download/YTGrab\n%1$s (%2$s)</string>
 </resources>
