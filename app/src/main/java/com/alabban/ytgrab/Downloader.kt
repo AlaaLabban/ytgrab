@@ -46,6 +46,7 @@ data class VideoDetails(
     val audioBytes: Long,           // size of the M4A track; 0 = unknown
     val qualities: List<Quality>,   // highest first
     val infoFile: File,             // yt-dlp's JSON, reused so the download skips a second lookup
+    val fetchedAt: Long = System.currentTimeMillis(),
 )
 
 /**
@@ -207,13 +208,18 @@ object Downloader {
         onProgress: (percent: Float, etaSeconds: Long, line: String) -> Unit,
     ): SavedFile {
 
-        // With the JSON from fetchDetails, yt-dlp skips the (slow) YouTube lookup.
-        val reuseInfo = details != null && details.infoFile.exists()
+        // With the JSON from fetchDetails, yt-dlp skips the (slow) YouTube lookup. Its
+        // stream URLs expire after about six hours, so older lookups are redone.
+        val reuseInfo = details != null && details.infoFile.exists() &&
+            System.currentTimeMillis() - details.fetchedAt < INFO_MAX_AGE_MS
         val request = (if (reuseInfo) YoutubeDLRequest(emptyList()) else YoutubeDLRequest(url)).apply {
             if (reuseInfo) addOption("--load-info-json", details!!.infoFile.absolutePath)
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--newline")
+            addOption("--socket-timeout", "20")
+            addOption("--retries", "10")
+            addOption("--fragment-retries", "10")
             // The resolution goes in the name, so 720p and 1440p copies of one video don't collide.
             val tag = if (format == Format.VIDEO) " %(height)sp" else ""
             addOption("-o", "${dir.absolutePath}/%(title).150B [%(id)s]$tag.%(ext)s")
@@ -238,7 +244,21 @@ object Downloader {
             }
         }
 
-        YoutubeDL.getInstance().execute(request, PROCESS_ID, onProgress)
+        // A dropped connection used to fail the download at once and lose everything.
+        // Now: wait for the network to come back (up to 5 min), then run yt-dlp again;
+        // it resumes the .part files left in the work folder instead of starting over.
+        var attempt = 0
+        while (true) {
+            try {
+                YoutubeDL.getInstance().execute(request, PROCESS_ID, onProgress)
+                break
+            } catch (e: Exception) {
+                if (cancelled.get() || e is YoutubeDL.CanceledException) throw e
+                if (++attempt > MAX_NETWORK_RETRIES || !looksLikeNetwork(ctx, e)) throw e
+                onProgress(-1f, -1, WAITING_FOR_NETWORK)
+                if (!waitForNetwork(ctx)) throw e
+            }
+        }
 
         val produced = dir.listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
@@ -249,6 +269,26 @@ object Downloader {
     }
 
     private const val LOW_SPACE = 100L shl 20
+    private const val INFO_MAX_AGE_MS = 3L * 60 * 60 * 1000
+    private const val MAX_NETWORK_RETRIES = 3
+    /** Sent through the progress callback while the download waits for the internet. */
+    const val WAITING_FOR_NETWORK = "[ytgrab] waiting for network"
+
+    private fun looksLikeNetwork(ctx: Context, e: Exception): Boolean =
+        !Errors.isOnline(ctx) || Errors.explain(ctx, e, "https://youtu.be/x").title == ctx.getString(R.string.t_offline) ||
+            e.message.isNullOrBlank()
+
+    /** Polls every 2 s for up to 5 min; false if it gave up or the user cancelled. */
+    private fun waitForNetwork(ctx: Context): Boolean {
+        val deadline = System.currentTimeMillis() + 5 * 60 * 1000
+        Thread.sleep(2000)
+        while (System.currentTimeMillis() < deadline) {
+            if (cancelled.get()) throw YoutubeDL.CanceledException()
+            if (Errors.isOnline(ctx)) { Thread.sleep(1500); return true }
+            Thread.sleep(2000)
+        }
+        return false
+    }
 
     private fun freeBytes(dir: File) = runCatching { android.os.StatFs(dir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
 
@@ -319,8 +359,22 @@ object Downloader {
     fun engineVersion(ctx: Context): String? = YoutubeDL.getInstance().version(ctx)
 
     /** Pulls the newest stable yt-dlp from GitHub — the fix when YouTube changes something. */
-    fun updateEngine(ctx: Context): YoutubeDL.UpdateStatus? =
-        YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel.STABLE)
+    fun updateEngine(ctx: Context): YoutubeDL.UpdateStatus? {
+        // The library's own release check has no network timeout and can hang on a bad
+        // connection, so ask GitHub first with 10 s timeouts and skip it when current.
+        val latest = latestRelease() ?: throw java.io.IOException("could not reach GitHub")
+        if (latest == engineVersion(ctx)) return YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE
+        return YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel.STABLE)
+    }
+
+    private fun latestRelease(): String? = runCatching {
+        val c = java.net.URL(YoutubeDL.UpdateChannel.STABLE.apiUrl).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 10_000
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.inputStream.use { JSONObject(it.bufferedReader().readText()).optString("tag_name") }
+            .takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     /** Pulls a YouTube (or any http) link out of shared text such as "Check this out https://youtu.be/…". */
     fun extractUrl(text: String?): String? =

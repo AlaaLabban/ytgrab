@@ -154,7 +154,10 @@ class MainActivity : AppCompatActivity() {
         details.thumbnailUrl?.let { thumb ->
             lifecycleScope.launch {
                 val bmp = withContext(Dispatchers.IO) {
-                    runCatching { URL(thumb).openStream().use(BitmapFactory::decodeStream) }.getOrNull()
+                    runCatching {
+                        val c = URL(thumb).openConnection().apply { connectTimeout = 10_000; readTimeout = 10_000 }
+                        c.getInputStream().use(BitmapFactory::decodeStream)
+                    }.getOrNull()
                 }
                 if (bmp != null) sheet.thumbnail.setImageBitmap(bmp)
                 else sheet.thumbnail.visibility = View.GONE
@@ -295,6 +298,8 @@ class MainActivity : AppCompatActivity() {
                         }
                         setStatus(title, "${state.percent.toInt()}%$eta", indeterminate = false)
                     }
+                    state.line == Downloader.WAITING_FOR_NETWORK ->
+                        setStatus(title, getString(R.string.st_waiting_network))
                     state.line.contains("Merger") || state.line.contains("ExtractAudio") ->
                         setStatus(title, getString(R.string.st_finishing))
                     else -> setStatus(title, getString(R.string.st_waiting))

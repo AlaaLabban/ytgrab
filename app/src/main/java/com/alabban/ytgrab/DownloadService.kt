@@ -74,7 +74,11 @@ class DownloadService : Service() {
                 val now = System.currentTimeMillis()
                 if (now - lastNotify > 700) {
                     lastNotify = now
-                    val text = if (pct > 0) "${pct.toInt()}%" else getString(R.string.st_waiting)
+                    val text = when {
+                        line == Downloader.WAITING_FOR_NETWORK -> getString(R.string.st_waiting_network)
+                        pct > 0 -> "${pct.toInt()}%"
+                        else -> getString(R.string.st_waiting)
+                    }
                     notify(NOTIF_PROGRESS, progressNotification(job, text, pct.toInt()))
                 }
             }
