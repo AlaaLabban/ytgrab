@@ -21,27 +21,9 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
-
-sealed interface UiState {
-    data object Starting : UiState
-    data object Idle : UiState
-    data object Fetching : UiState
-    data class Working(val what: String, val percent: Float, val eta: Long, val line: String) : UiState
-    data class Done(val file: SavedFile) : UiState
-    data class Failed(val title: String, val message: String) : UiState
-    data class Updating(val done: Boolean, val title: String) : UiState
-}
-
-/** Lives outside the Activity so a running download survives the screen being rebuilt. */
-object Session {
-    val state = MutableStateFlow<UiState>(UiState.Starting)
-    val stateFlow: StateFlow<UiState> = state
-}
 
 class MainActivity : AppCompatActivity() {
 
@@ -67,7 +49,7 @@ class MainActivity : AppCompatActivity() {
             if (id == EditorInfo.IME_ACTION_GO) { startDownload(); true } else false
         }
         b.downloadButton.setOnClickListener { startDownload() }
-        b.cancelButton.setOnClickListener { Downloader.cancel() }
+        b.cancelButton.setOnClickListener { cancelCurrent() }
         b.updateButton.setOnClickListener { updateEngine() }
         b.openButton.setOnClickListener { openLast() }
         b.shareButton.setOnClickListener { shareLast() }
@@ -81,8 +63,15 @@ class MainActivity : AppCompatActivity() {
         if (Session.state.value is UiState.Starting) {
             lifecycleScope.launch {
                 val result = app.engineReady.await()
+                val leftover = withContext(Dispatchers.IO) {
+                    Interrupted.takeLeftover(applicationContext)?.also { Downloader.clearWork(applicationContext) }
+                }
                 Session.state.value = result.fold(
-                    onSuccess = { UiState.Idle },
+                    onSuccess = {
+                        if (leftover != null) UiState.Failed(getString(R.string.st_interrupted),
+                            getString(R.string.st_interrupted_detail, leftover))
+                        else UiState.Idle
+                    },
                     onFailure = { UiState.Failed(getString(R.string.st_failed), "The downloader could not start: ${it.message}") },
                 )
                 showVersion()
@@ -123,6 +112,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         b.urlLayout.error = null
+        askNotificationPermissionOnce()
         when (selectedFormat()) {
             Format.AUDIO -> runDownload(url, Format.AUDIO)
             Format.VIDEO -> pickQualityThenDownload(url)
@@ -138,7 +128,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: YoutubeDL.CanceledException) {
                 Session.state.value = UiState.Failed(getString(R.string.st_cancelled), ""); return@launch
             } catch (e: Exception) {
-                Session.state.value = UiState.Failed(getString(R.string.st_failed), friendlyError(e)); return@launch
+                Session.state.value = UiState.Failed(getString(R.string.st_failed), Errors.describe(this@MainActivity, e, b.urlInput.text?.toString())); return@launch
             }
             Session.state.value = UiState.Idle
             showQualitySheet(url, details)
@@ -200,18 +190,26 @@ class MainActivity : AppCompatActivity() {
     private fun runDownload(url: String, format: Format, details: VideoDetails? = null, quality: Quality? = null) {
         val what = quality?.name ?: if (format == Format.AUDIO) "audio" else "video"
         Session.state.value = UiState.Working(what, 0f, -1, "")
-        app.scope.launch(Dispatchers.IO) {
-            Session.state.value = try {
-                val saved = Downloader.download(applicationContext, url, format, details, quality) { pct, eta, line ->
-                    Session.state.value = UiState.Working(what, pct, eta, line)
-                }
-                UiState.Done(saved)
-            } catch (e: YoutubeDL.CanceledException) {
-                UiState.Failed(getString(R.string.st_cancelled), "")
-            } catch (e: Exception) {
-                UiState.Failed(getString(R.string.st_failed), friendlyError(e))
-            }
-        }
+        // The download runs in a foreground service so Android keeps it alive when the
+        // user leaves the app or locks the screen.
+        DownloadService.start(this, DownloadJob(url, format, details, quality, what))
+    }
+
+    private fun cancelCurrent() {
+        if (Session.state.value is UiState.Working) DownloadService.cancel(this) else Downloader.cancel()
+    }
+
+    /** Android 13+ hides the progress notification unless the user allows notifications. Asked once. */
+    private val notifPermission =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+
+    private fun askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val prefs = getSharedPreferences("ytgrab", MODE_PRIVATE)
+        if (prefs.getBoolean("askedNotif", false)) return
+        prefs.edit().putBoolean("askedNotif", true).apply()
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun updateEngine() {
@@ -328,28 +326,5 @@ class MainActivity : AppCompatActivity() {
         b.statusIcon.setImageResource(res)
         b.statusIcon.setColorFilter(getColor(color))
         b.statusIcon.visibility = View.VISIBLE
-    }
-
-    private fun isYouTube(url: String?): Boolean {
-        val host = runCatching { android.net.Uri.parse(Downloader.extractUrl(url)).host }.getOrNull() ?: return false
-        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")
-    }
-
-    private fun friendlyError(e: Exception): String {
-        val msg = e.message.orEmpty()
-        val err = msg.lines().lastOrNull { it.contains("ERROR") }?.substringAfter("ERROR: ")
-        val plain = when {
-            msg.contains("Unsupported URL") -> "That link isn't a YouTube video."
-            msg.contains("Private video") -> "This video is private."
-            msg.contains("Sign in to confirm your age") -> "This video is age-restricted and can't be downloaded."
-            msg.contains("Video unavailable") -> "This video is unavailable."
-            msg.contains("Failed to resolve") || msg.contains("timed out", true) ||
-                msg.contains("Network is unreachable") || msg.contains("Connection refused") ->
-                "Couldn't reach YouTube. Check your internet connection."
-            !isYouTube(b.urlInput.text?.toString()) ->
-                "That doesn't look like a YouTube video link."
-            else -> err ?: msg.lines().firstOrNull().orEmpty()
-        }
-        return plain.take(240) + "\n\n" + getString(R.string.hint_try_update)
     }
 }

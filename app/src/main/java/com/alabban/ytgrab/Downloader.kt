@@ -198,6 +198,11 @@ object Downloader {
         }
     }
 
+    /** Deletes partial files left by a run that never finished. */
+    fun clearWork(ctx: Context) {
+        workDir(ctx).listFiles()?.forEach { it.deleteRecursively() }
+    }
+
     fun cancel() {
         YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
     }

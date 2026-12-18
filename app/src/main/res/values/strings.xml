@@ -34,4 +34,8 @@
     <string name="st_up_to_date">Downloader is up to date</string>
     <string name="st_update_failed">Update failed</string>
     <string name="hint_try_update">If this keeps happening, tap Update at the bottom and try again.</string>
+    <string name="st_interrupted">The last download was interrupted</string>
+    <string name="st_interrupted_detail">“%1$s” didn\'t finish. Tap Download to try again.</string>
+    <string name="channel_progress">Downloads in progress</string>
+    <string name="channel_result">Finished downloads</string>
 </resources>
