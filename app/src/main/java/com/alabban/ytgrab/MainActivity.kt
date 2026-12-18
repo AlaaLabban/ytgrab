@@ -113,14 +113,15 @@ class MainActivity : AppCompatActivity() {
         }
         b.urlLayout.error = null
         askNotificationPermissionOnce()
-        when (selectedFormat()) {
-            Format.AUDIO -> runDownload(url, Format.AUDIO)
-            Format.VIDEO -> pickQualityThenDownload(url)
-        }
+        lookUpThenDownload(url, selectedFormat())
     }
 
-    /** Looks up the resolutions this video offers and lets the user choose one. */
-    private fun pickQualityThenDownload(url: String) {
+    /**
+     * Every download starts with a lookup: it rejects playlists, channels and live
+     * streams before anything is fetched, and its result is reused by the download.
+     * Video then asks for a quality; audio starts straight away.
+     */
+    private fun lookUpThenDownload(url: String, format: Format) {
         Session.state.value = UiState.Fetching
         lifecycleScope.launch {
             val details = try {
@@ -131,7 +132,10 @@ class MainActivity : AppCompatActivity() {
                 Session.state.value = UiState.Failed(getString(R.string.st_failed), Errors.describe(this@MainActivity, e, b.urlInput.text?.toString())); return@launch
             }
             Session.state.value = UiState.Idle
-            showQualitySheet(url, details)
+            when (format) {
+                Format.VIDEO -> showQualitySheet(url, details)
+                Format.AUDIO -> runDownload(url, Format.AUDIO, details)
+            }
         }
     }
 

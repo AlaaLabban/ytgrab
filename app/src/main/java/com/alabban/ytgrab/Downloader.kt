@@ -67,11 +67,23 @@ object Downloader {
         val request = YoutubeDLRequest(url).apply {
             addOption("--dump-single-json")
             addOption("--no-playlist")
+            // A playlist or channel link must not make yt-dlp resolve every video in it.
+            addOption("--flat-playlist")
             addOption("--no-warnings")
         }
         val json = YoutubeDL.getInstance().execute(request, PROCESS_ID).out
+        val info = JSONObject(json)
+        // Playlists and channels: one video per download, and say so up front, before
+        // anything is fetched. (Audio mode used to download every item, keep the largest
+        // file and silently delete the rest.)
+        if (info.optString("_type") in setOf("playlist", "multi_video", "url", "url_transparent"))
+            throw AppError(AppError.Kind.PLAYLIST)
+        when (info.optString("live_status")) {
+            "is_live", "is_upcoming" -> throw AppError(AppError.Kind.LIVE)
+        }
+        if (info.optBoolean("is_live")) throw AppError(AppError.Kind.LIVE)
         val infoFile = File(ctx.cacheDir, "info.json").apply { writeText(json) }
-        return parseDetails(JSONObject(json), infoFile)
+        return parseDetails(info, infoFile)
     }
 
     internal fun parseDetails(info: JSONObject, infoFile: File): VideoDetails {
@@ -131,7 +143,11 @@ object Downloader {
             }
             .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
 
-        if (qualities.isEmpty()) error("No downloadable video formats found")
+        if (qualities.isEmpty()) {
+            // Typical for a stream that just ended: only live (HLS) formats exist for a while.
+            if (info.optString("live_status") == "post_live") throw AppError(AppError.Kind.LIVE)
+            throw AppError(AppError.Kind.NO_FORMATS)
+        }
         return VideoDetails(
             title = info.optString("title", "video"),
             channel = info.optString("channel", info.optString("uploader", "")),

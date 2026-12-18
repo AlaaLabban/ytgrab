@@ -3,6 +3,11 @@ package com.alabban.ytgrab
 import android.content.Context
 import android.net.Uri
 
+/** A failure we recognised ourselves, with its own message. */
+class AppError(val kind: Kind) : Exception(kind.name) {
+    enum class Kind { PLAYLIST, LIVE, NO_FORMATS }
+}
+
 /** Turns yt-dlp / Android failures into a sentence a non-technical person can act on. */
 object Errors {
 
@@ -12,6 +17,11 @@ object Errors {
     }
 
     fun describe(ctx: Context, e: Throwable, url: String?): String {
+        if (e is AppError) return when (e.kind) {
+            AppError.Kind.PLAYLIST -> ctx.getString(R.string.err_playlist)
+            AppError.Kind.LIVE -> ctx.getString(R.string.err_live)
+            AppError.Kind.NO_FORMATS -> ctx.getString(R.string.err_no_formats)
+        }
         val msg = e.message.orEmpty()
         val err = msg.lines().lastOrNull { it.contains("ERROR") }?.substringAfter("ERROR: ")
         val plain = when {

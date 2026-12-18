@@ -38,4 +38,7 @@
     <string name="st_interrupted_detail">“%1$s” didn\'t finish. Tap Download to try again.</string>
     <string name="channel_progress">Downloads in progress</string>
     <string name="channel_result">Finished downloads</string>
+    <string name="err_playlist">This is a playlist or channel link. YTGrab saves one video at a time: open a single video and share that instead.</string>
+    <string name="err_live">This is a live stream. You can save it once the stream has ended and YouTube has finished processing it.</string>
+    <string name="err_no_formats">YouTube didn\'t offer a downloadable version of this video.</string>
 </resources>
