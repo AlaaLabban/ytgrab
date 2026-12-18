@@ -1,11 +1,11 @@
 <resources>
     <string name="app_name">YTGrab</string>
     <string name="tagline">Save YouTube videos to your phone</string>
-    <string name="url_hint">Paste a YouTube link</string>
+    <string name="url_hint">Paste a link</string>
     <string name="paste">Paste</string>
     <string name="save_as">Save as</string>
     <string name="format_video">Video</string>
-    <string name="format_audio">Audio only</string>
+    <string name="format_audio">Audio</string>
     <string name="download">Download</string>
     <string name="cancel">Cancel</string>
     <string name="open">Play</string>

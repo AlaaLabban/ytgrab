@@ -10,6 +10,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -150,6 +151,12 @@ class MainActivity : AppCompatActivity() {
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
 
+        // In landscape a full-width 16:9 thumbnail filled the whole sheet and pushed every
+        // quality below the fold; keep it a strip there.
+        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            sheet.thumbnail.adjustViewBounds = false
+            sheet.thumbnail.layoutParams.height = (110 * resources.displayMetrics.density).toInt()
+        }
         sheet.videoTitle.text = details.title
         sheet.videoMeta.text = listOf(details.channel, formatDuration(details.durationSec))
             .filter { it.isNotBlank() }.joinToString("  ·  ")
@@ -288,7 +295,21 @@ class MainActivity : AppCompatActivity() {
 
     // ---- Rendering ----------------------------------------------------------
 
+    private var lastRendered: Class<*>? = null
+
     private fun render(state: UiState) {
+        // In landscape and on small phones the status card sits below the fold; bring it
+        // into view whenever a download starts, finishes or fails (not on every tick).
+        if (state !is UiState.Idle && state.javaClass != lastRendered) {
+            // After the next layout, so buttons that just appeared (Play, Share) are included.
+            b.statusCard.doOnNextLayout {
+                b.statusCard.requestRectangleOnScreen(
+                    android.graphics.Rect(0, 0, b.statusCard.width, b.statusCard.height), false)
+            }
+            b.statusCard.requestLayout()
+        }
+        lastRendered = state.javaClass
+
         val busy = state is UiState.Working || state is UiState.Starting || state is UiState.Fetching ||
             (state is UiState.Updating && !state.done)
         b.downloadButton.isEnabled = !busy
