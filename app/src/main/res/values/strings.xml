@@ -80,4 +80,17 @@
     <string name="dup_message">You downloaded this before:\n\n%1$s</string>
     <string name="dup_open">Play it</string>
     <string name="dup_again">Download again</string>
+
+    <string name="what_audio">audio</string>
+    <string name="what_video">video</string>
+    <string name="q_8k">8K</string>
+    <string name="q_4k">4K Ultra HD</string>
+    <string name="q_2k">2K Quad HD</string>
+    <string name="q_full_hd">Full HD</string>
+    <string name="q_hd">HD</string>
+    <string name="q_standard">Standard</string>
+    <string name="q_low">Low</string>
+    <string name="q_very_low">Very low</string>
+    <string name="q_smooth">smooth %1$d fps</string>
+    <string name="q_newer_phone">needs a newer phone</string>
 </resources>

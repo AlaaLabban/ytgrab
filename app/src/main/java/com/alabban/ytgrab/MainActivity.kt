@@ -181,10 +181,10 @@ class MainActivity : AppCompatActivity() {
             row.resolution.text = q.name
             row.badge.visibility = if (q == recommended) View.VISIBLE else View.GONE
             row.detail.text = buildString {
-                append(q.friendlyName)
-                if (q.fps > 30) append(" · smooth ${q.fps} fps")
+                append(getString(q.friendlyName))
+                if (q.fps > 30) append(" · ").append(getString(R.string.q_smooth, q.fps))
                 if (q.hdr) append(" · HDR")
-                if (q.needsNewerPhone) append(" · needs a newer phone")
+                if (q.needsNewerPhone) append(" · ").append(getString(R.string.q_newer_phone))
             }
             row.size.text = if (q.sizeBytes > 0) Formatter.formatShortFileSize(this, q.sizeBytes) else ""
             if (q == recommended) {
@@ -226,7 +226,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startService(url: String, format: Format, details: VideoDetails?, quality: Quality?) {
-        val what = quality?.name ?: if (format == Format.AUDIO) "audio" else "video"
+        val what = quality?.name ?: getString(if (format == Format.AUDIO) R.string.what_audio else R.string.what_video)
         Session.state.value = UiState.Working(what, 0f, -1, "")
         // The download runs in a foreground service so Android keeps it alive when the
         // user leaves the app or locks the screen.

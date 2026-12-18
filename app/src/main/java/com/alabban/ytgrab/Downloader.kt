@@ -30,16 +30,16 @@ data class Quality(
     /** VP9 plays on practically every phone up to 1080p; AV1, HDR and 1440p+ need newer hardware. */
     val needsNewerPhone get() = codec == "AV1" || hdr || res >= 1440
 
-    /** Plain-language name for people who don't think in pixels. */
+    /** Plain-language name for people who don't think in pixels (a string resource). */
     val friendlyName get() = when {
-        res >= 4320 -> "8K"
-        res >= 2160 -> "4K Ultra HD"
-        res >= 1440 -> "2K Quad HD"
-        res >= 1080 -> "Full HD"
-        res >= 720 -> "HD"
-        res >= 480 -> "Standard"
-        res >= 360 -> "Low"
-        else -> "Very low"
+        res >= 4320 -> R.string.q_8k
+        res >= 2160 -> R.string.q_4k
+        res >= 1440 -> R.string.q_2k
+        res >= 1080 -> R.string.q_full_hd
+        res >= 720 -> R.string.q_hd
+        res >= 480 -> R.string.q_standard
+        res >= 360 -> R.string.q_low
+        else -> R.string.q_very_low
     }
 }
 
