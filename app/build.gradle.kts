@@ -19,8 +19,8 @@ android {
         applicationId = "com.alabban.ytgrab"
         minSdk = 29          // Android 10+: MediaStore Downloads needs no storage permission
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         ndk {
             // Real phones are arm64; armeabi-v7a covers older 32-bit ones.

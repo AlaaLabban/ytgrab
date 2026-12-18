@@ -40,13 +40,16 @@ That's it. Open **YTGrab** from your home screen.
 
 Then:
 
-1. Choose **Video** or **Audio only** (for music or podcasts).
+1. Choose **Video** or **Audio** (for music or podcasts).
 2. Tap **Download**.
 3. For video, pick a quality. Not sure? Choose the one marked **Best choice**.
    It looks sharp and plays on every phone.
 
+You can switch apps or lock your phone while it downloads: a notification shows the progress
+and tells you when it's done. (The first time, allow YTGrab to show notifications.)
+
 Your files go to the **Downloads › YTGrab** folder. Open them with the **Files** app,
-or tap **Play** / **Share** straight from YTGrab.
+or tap **Play** / **Share** straight from YTGrab. Songs keep their title, artist and cover picture.
 
 ## Questions
 
@@ -57,6 +60,9 @@ YouTube changes things now and then. YTGrab updates itself once a day, but you c
 **Why isn't it on the Google Play Store?**
 Google doesn't allow YouTube downloaders there, so you install it from this page instead.
 
+**Can I download a whole playlist?**
+Not yet: YTGrab saves one video at a time. Open a video from the playlist and share that.
+
 **What do the qualities mean?**
 Bigger numbers look sharper but take more space. **720p** is fine for a phone screen,
 **1080p** is great on a TV. Options marked *needs a newer phone* may stutter on older phones.
@@ -64,6 +70,9 @@ Bigger numbers look sharper but take more space. **720p** is fine for a phone sc
 **Is it safe?**
 YTGrab has no ads, no tracking and no account. It only talks to YouTube, and to GitHub
 when it updates its downloader. All of its code is on this page for anyone to check.
+
+**Does it work in Arabic?**
+Yes. If your phone is set to Arabic, YTGrab is too.
 
 **Updating YTGrab:** download the newest version from the link above and install it.
 Your settings and files stay as they are.
