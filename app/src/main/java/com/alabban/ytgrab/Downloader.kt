@@ -400,7 +400,22 @@ object Downloader {
             .takeIf { it.isNotBlank() }
     }.getOrNull()
 
-    /** Pulls a YouTube (or any http) link out of shared text such as "Check this out https://youtu.be/…". */
-    fun extractUrl(text: String?): String? =
-        text?.let { Regex("""https?://\S+""").find(it)?.value?.trimEnd('.', ',', ')') }
+    /**
+     * Pulls a link out of pasted or shared text and tidies it:
+     * "Check this (youtube.com/watch?v=abc)" → "https://youtube.com/watch?v=abc".
+     * YouTube links are found even without "https://"; the scheme and host are
+     * lower-cased ("HTTPS://YOUTU.BE/…" used to be rejected) but the path is left
+     * alone, because video IDs are case-sensitive.
+     */
+    fun extractUrl(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val youtube = Regex("""(?i)(?:https?://)?(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/\S+""")
+            .find(text)?.value
+        var url = youtube ?: Regex("""(?i)https?://\S+""").find(text)?.value ?: return null
+        url = url.trimEnd('.', ',', ';', '!', '"', '\'', ']', '>')
+        if (url.endsWith(")") && !url.contains("(")) url = url.dropLast(1)
+        if (!Regex("(?i)^https?://").containsMatchIn(url)) url = "https://$url"
+        val parts = Regex("(?i)^(https?)://([^/?#]+)(.*)$").find(url) ?: return url
+        return parts.groupValues[1].lowercase() + "://" + parts.groupValues[2].lowercase() + parts.groupValues[3]
+    }
 }

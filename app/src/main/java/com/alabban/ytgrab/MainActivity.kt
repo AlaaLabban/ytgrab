@@ -109,6 +109,8 @@ class MainActivity : AppCompatActivity() {
         val url = Downloader.extractUrl(b.urlInput.text?.toString())
         if (url == null) {
             b.urlLayout.error = getString(R.string.link_missing)
+            // Don't leave the previous attempt's error card up next to the new message.
+            if (Session.state.value is UiState.Failed || Session.state.value is UiState.Done) Session.state.value = UiState.Idle
             return
         }
         b.urlLayout.error = null
