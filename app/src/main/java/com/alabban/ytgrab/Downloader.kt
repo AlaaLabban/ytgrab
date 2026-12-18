@@ -269,8 +269,14 @@ object Downloader {
                     addOption("-f", "ba[ext=m4a]/ba/b")
                     addOption("-x")
                     addOption("--audio-format", "m4a")
+                    // Cover art, so music apps show the thumbnail instead of a blank square.
+                    addOption("--embed-thumbnail")
+                    addOption("--convert-thumbnails", "jpg")
                 }
             }
+            // Title, artist/channel, date and description, so music and video apps show
+            // more than the file name and "Unknown artist".
+            addOption("--embed-metadata")
         }
 
         // A dropped connection used to fail the download at once and lose everything.
