@@ -4,8 +4,8 @@ import android.content.Context
 import android.net.Uri
 
 /** A failure we recognised ourselves, with its own message. */
-class AppError(val kind: Kind) : Exception(kind.name) {
-    enum class Kind { PLAYLIST, LIVE, NO_FORMATS }
+class AppError(val kind: Kind, val args: List<Long> = emptyList()) : Exception(kind.name) {
+    enum class Kind { PLAYLIST, LIVE, NO_FORMATS, NO_SPACE }
 }
 
 /** What the user sees: a short title and one sentence that says what to do. */
@@ -31,6 +31,10 @@ object Errors {
             AppError.Kind.PLAYLIST -> p(R.string.t_cant_download_link, R.string.err_playlist)
             AppError.Kind.LIVE -> p(R.string.t_live, R.string.err_live)
             AppError.Kind.NO_FORMATS -> p(R.string.st_failed, R.string.err_no_formats)
+            AppError.Kind.NO_SPACE -> if (e.args.size == 2) p(R.string.t_no_space, R.string.err_no_space,
+                android.text.format.Formatter.formatShortFileSize(this, e.args[0]),
+                android.text.format.Formatter.formatShortFileSize(this, e.args[1]))
+            else p(R.string.t_no_space, R.string.err_no_space_generic)
         }
         val msg = e.message.orEmpty()
         fun has(vararg needles: String) = needles.any { msg.contains(it, ignoreCase = true) }

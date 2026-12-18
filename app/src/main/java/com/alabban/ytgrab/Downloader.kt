@@ -43,6 +43,7 @@ data class VideoDetails(
     val channel: String,
     val thumbnailUrl: String?,
     val durationSec: Int,
+    val audioBytes: Long,           // size of the M4A track; 0 = unknown
     val qualities: List<Quality>,   // highest first
     val infoFile: File,             // yt-dlp's JSON, reused so the download skips a second lookup
 )
@@ -164,6 +165,7 @@ object Downloader {
             channel = info.optString("channel", info.optString("uploader", "")),
             thumbnailUrl = info.optString("thumbnail").takeIf { it.startsWith("http") },
             durationSec = duration,
+            audioBytes = audioBytes,
             qualities = qualities,
             infoFile = infoFile,
         )
@@ -178,7 +180,32 @@ object Downloader {
         onProgress: (percent: Float, etaSeconds: Long, line: String) -> Unit,
     ): SavedFile {
         val dir = workDir(ctx)
-        dir.listFiles()?.forEach { it.deleteRecursively() }   // leftovers from a cancelled run
+        dir.listFiles()?.forEach { it.deleteRecursively() }   // leftovers from a run that died
+        cancelled.set(false)
+        checkSpace(dir, if (format == Format.AUDIO) details?.audioBytes ?: 0 else quality?.sizeBytes ?: 0)
+        try {
+            return downloadInto(ctx, dir, url, format, details, quality, onProgress)
+        } catch (e: Exception) {
+            // A failure on a nearly full phone usually surfaces as an ffmpeg
+            // "Conversion failed!"; name the real cause.
+            if (e !is YoutubeDL.CanceledException && e !is AppError && freeBytes(dir) < LOW_SPACE)
+                throw AppError(AppError.Kind.NO_SPACE)
+            throw e
+        } finally {
+            // Partial files are never left behind: they once left a test phone 100 % full.
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+        }
+    }
+
+    private fun downloadInto(
+        ctx: Context,
+        dir: File,
+        url: String,
+        format: Format,
+        details: VideoDetails?,
+        quality: Quality?,
+        onProgress: (percent: Float, etaSeconds: Long, line: String) -> Unit,
+    ): SavedFile {
 
         // With the JSON from fetchDetails, yt-dlp skips the (slow) YouTube lookup.
         val reuseInfo = details != null && details.infoFile.exists()
@@ -218,11 +245,22 @@ object Downloader {
             ?.maxByOrNull { it.length() }
             ?: error("yt-dlp finished but produced no file")
 
-        return try {
-            publish(ctx, produced, format)
-        } finally {
-            dir.listFiles()?.forEach { it.deleteRecursively() }
-        }
+        return publish(ctx, produced, format)
+    }
+
+    private const val LOW_SPACE = 100L shl 20
+
+    private fun freeBytes(dir: File) = runCatching { android.os.StatFs(dir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+
+    /**
+     * Saving needs about twice the file: yt-dlp's copy in the app folder plus the
+     * copy in Downloads. Refuse up front rather than fail at 99 %.
+     */
+    private fun checkSpace(dir: File, estimate: Long) {
+        if (estimate <= 0) return
+        val needed = estimate * 2 + (64L shl 20)
+        val free = freeBytes(dir)
+        if (free < needed) throw AppError(AppError.Kind.NO_SPACE, listOf(needed, free))
     }
 
     /** Deletes partial files left by a run that never finished. */
@@ -230,7 +268,10 @@ object Downloader {
         workDir(ctx).listFiles()?.forEach { it.deleteRecursively() }
     }
 
+    private val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun cancel() {
+        cancelled.set(true)
         YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
     }
 
@@ -253,13 +294,22 @@ object Downloader {
             ?: error("Could not create the file in Downloads")
         try {
             resolver.openOutputStream(uri)!!.use { out ->
-                file.inputStream().use { it.copyTo(out, 1 shl 20) }
+                file.inputStream().use { input ->
+                    val buf = ByteArray(1 shl 20)
+                    while (true) {
+                        // Cancel used to do nothing once yt-dlp had finished.
+                        if (cancelled.get()) throw YoutubeDL.CanceledException()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
             }
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
         return SavedFile(file.name, uri, file.length())

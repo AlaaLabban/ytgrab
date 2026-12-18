@@ -70,4 +70,5 @@
     <string name="err_update_other">Couldn\'t update the downloader right now. Try again later.</string>
     <string name="t_bad_link">That link looks incomplete</string>
     <string name="err_bad_link">Copy the link from YouTube again (Share → Copy link) and paste it here.</string>
+    <string name="err_no_space">This needs about %1$s of free space while saving, and your phone has %2$s. Free some space or pick a smaller quality.</string>
 </resources>
