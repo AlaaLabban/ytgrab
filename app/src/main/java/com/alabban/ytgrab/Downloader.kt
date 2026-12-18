@@ -21,6 +21,7 @@ data class Quality(
     val fps: Int,
     val codec: String,        // "H.264", "VP9", "AV1"
     val sizeBytes: Long,      // video + the M4A audio it will be merged with; 0 = unknown
+    val hdr: Boolean = false, // only when YouTube offers nothing but HDR at this size
 ) {
     val isH264 get() = codec == "H.264"
     val name get() = "${height}p" + if (fps > 30) "$fps" else ""
@@ -108,6 +109,11 @@ object Downloader {
             .maxByOrNull { it.optDouble("tbr", 0.0) }
             ?.let(::sizeOf) ?: 0
 
+        fun isHdr(f: JSONObject): Boolean {
+            val range = f.optString("dynamic_range", "SDR")
+            return range.isNotEmpty() && range != "SDR" && range != "null"
+        }
+
         fun codecOf(vcodec: String) = when {
             vcodec.startsWith("avc1") -> "H.264"
             vcodec.startsWith("vp09") || vcodec.startsWith("vp9") -> "VP9"
@@ -128,8 +134,12 @@ object Downloader {
         val qualities = videoOnly
             .groupBy { it.optInt("height") to (if (it.optDouble("fps", 0.0) > 30) 60 else 30) }
             .map { (_, group) ->
+                // SDR first: HDR streams (VP9.2 / AV1 with PQ or HLG) look washed-out on
+                // ordinary screens, are ~70 % bigger and many phones can't decode them.
+                // Bitrate alone used to pick them, because HDR always has the higher one.
                 val best = group.minWith(
-                    compareBy<JSONObject> { codecRank(codecOf(it.optString("vcodec"))) }
+                    compareBy<JSONObject> { if (isHdr(it)) 1 else 0 }
+                        .thenBy { codecRank(codecOf(it.optString("vcodec"))) }
                         .thenByDescending { it.optDouble("tbr", 0.0) }
                 )
                 val video = sizeOf(best)
@@ -139,6 +149,7 @@ object Downloader {
                     fps = best.optDouble("fps", 0.0).toInt(),
                     codec = codecOf(best.optString("vcodec")),
                     sizeBytes = if (video > 0) video + audioBytes else 0,
+                    hdr = isHdr(best),
                 )
             }
             .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
