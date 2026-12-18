@@ -13,7 +13,7 @@
     <string name="update">Update</string>
     <string name="tip">💡 Tip: in the YouTube app, tap <b>Share</b> under any video and choose <b>YTGrab</b>. The link fills in by itself.</string>
     <string name="engine_version">Downloader version %1$s</string>
-    <string name="engine_bundled">built-in</string>
+    <string name="engine_builtin">Downloader: built-in version</string>
     <string name="choose_quality_heading">Choose a quality</string>
     <string name="best_choice">Best choice</string>
     <string name="link_missing">Paste a YouTube link first</string>
@@ -33,7 +33,6 @@
     <string name="st_updated">Downloader updated</string>
     <string name="st_up_to_date">Downloader is up to date</string>
     <string name="st_update_failed">Update failed</string>
-    <string name="hint_try_update">If this keeps happening, tap Update at the bottom and try again.</string>
     <string name="st_interrupted">The last download was interrupted</string>
     <string name="st_interrupted_detail">“%1$s” didn\'t finish. Tap Download to try again.</string>
     <string name="channel_progress">Downloads in progress</string>
@@ -41,4 +40,34 @@
     <string name="err_playlist">This is a playlist or channel link. YTGrab saves one video at a time: open a single video and share that instead.</string>
     <string name="err_live">This is a live stream. You can save it once the stream has ended and YouTube has finished processing it.</string>
     <string name="err_no_formats">YouTube didn\'t offer a downloadable version of this video.</string>
+
+    <string name="t_cant_download_link">Can\'t download this link</string>
+    <string name="t_live">This is a live stream</string>
+    <string name="t_stopped">Download stopped</string>
+    <string name="err_stopped">The download was interrupted. Tap Download to try again.</string>
+    <string name="t_no_space">Not enough storage</string>
+    <string name="err_no_space_generic">Your phone ran out of space. Free some up, or pick a smaller quality.</string>
+    <string name="t_offline">No internet connection</string>
+    <string name="err_offline">YTGrab couldn\'t reach YouTube. Check your Wi-Fi or mobile data and try again.</string>
+    <string name="t_private">This video is private</string>
+    <string name="err_private">Only people the owner invited can watch it, so it can\'t be downloaded.</string>
+    <string name="t_age">Age-restricted video</string>
+    <string name="err_age">YouTube only shows this video to signed-in adults, so YTGrab can\'t download it.</string>
+    <string name="t_members">Members-only video</string>
+    <string name="err_members">This video is only for the channel\'s paying members, so it can\'t be downloaded.</string>
+    <string name="t_region">Not available in your country</string>
+    <string name="err_region">The uploader has blocked this video where you are.</string>
+    <string name="t_bot">YouTube paused downloads</string>
+    <string name="err_bot">YouTube sometimes asks to prove you\'re not a robot. Wait a few minutes and try again. If it keeps happening, tap Update at the bottom.</string>
+    <string name="t_unavailable">This video isn\'t available</string>
+    <string name="err_unavailable">It may have been deleted, or the link is wrong.</string>
+    <string name="t_not_youtube">That\'s not a YouTube video link</string>
+    <string name="err_not_youtube">YTGrab works with YouTube links, like youtube.com/watch?v=… or youtu.be/…</string>
+    <string name="t_outdated">YouTube changed something</string>
+    <string name="err_outdated">Tap Update at the bottom of the screen, then try again.</string>
+    <string name="err_unknown">Something went wrong: %1$s\n\nTap Update at the bottom of the screen and try again.</string>
+    <string name="err_update_offline">Couldn\'t check for updates. Check your internet connection and try again.</string>
+    <string name="err_update_other">Couldn\'t update the downloader right now. Try again later.</string>
+    <string name="t_bad_link">That link looks incomplete</string>
+    <string name="err_bad_link">Copy the link from YouTube again (Share → Copy link) and paste it here.</string>
 </resources>

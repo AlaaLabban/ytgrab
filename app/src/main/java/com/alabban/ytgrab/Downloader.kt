@@ -265,9 +265,8 @@ object Downloader {
         return SavedFile(file.name, uri, file.length())
     }
 
-    /** The library only records a version after an in-app update; before that it's the bundled build. */
-    fun engineVersion(ctx: Context): String =
-        YoutubeDL.getInstance().version(ctx) ?: "bundled with the app"
+    /** The library only records a version after an in-app update; null means the built-in one. */
+    fun engineVersion(ctx: Context): String? = YoutubeDL.getInstance().version(ctx)
 
     /** Pulls the newest stable yt-dlp from GitHub — the fix when YouTube changes something. */
     fun updateEngine(ctx: Context): YoutubeDL.UpdateStatus? =

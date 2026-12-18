@@ -129,7 +129,8 @@ class MainActivity : AppCompatActivity() {
             } catch (e: YoutubeDL.CanceledException) {
                 Session.state.value = UiState.Failed(getString(R.string.st_cancelled), ""); return@launch
             } catch (e: Exception) {
-                Session.state.value = UiState.Failed(getString(R.string.st_failed), Errors.describe(this@MainActivity, e, b.urlInput.text?.toString())); return@launch
+                val p = Errors.explain(this@MainActivity, e, url)
+                Session.state.value = UiState.Failed(p.title, p.message); return@launch
             }
             Session.state.value = UiState.Idle
             when (format) {
@@ -226,7 +227,7 @@ class MainActivity : AppCompatActivity() {
                     else -> UiState.Updating(true, getString(R.string.st_updated))
                 }
             } catch (e: Exception) {
-                UiState.Failed(getString(R.string.st_update_failed), e.message.orEmpty())
+                Errors.explainUpdate(applicationContext, e).let { UiState.Failed(it.title, it.message) }
             }
             withContext(Dispatchers.Main) { showVersion() }
         }
@@ -236,7 +237,7 @@ class MainActivity : AppCompatActivity() {
         val v = withContext(Dispatchers.IO) {
             runCatching { Downloader.engineVersion(applicationContext) }.getOrNull()
         }
-        b.versionText.text = getString(R.string.engine_version, v ?: getString(R.string.engine_bundled))
+        b.versionText.text = if (v != null) getString(R.string.engine_version, v) else getString(R.string.engine_builtin)
     }
 
     // ---- Finished file ----------------------------------------------------

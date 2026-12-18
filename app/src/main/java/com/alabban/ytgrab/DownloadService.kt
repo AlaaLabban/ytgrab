@@ -82,7 +82,7 @@ class DownloadService : Service() {
         } catch (e: YoutubeDL.CanceledException) {
             UiState.Failed(getString(R.string.st_cancelled), "")
         } catch (e: Exception) {
-            UiState.Failed(getString(R.string.st_failed), Errors.describe(this, e, job.url))
+            Errors.explain(this, e, job.url).let { UiState.Failed(it.title, it.message) }
         }
         Session.state.value = result
         finish(job, result)
