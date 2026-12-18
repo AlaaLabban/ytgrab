@@ -17,23 +17,28 @@ data class SavedFile(val name: String, val uri: Uri, val sizeBytes: Long)
 /** One choosable video resolution, backed by a single YouTube video-only format. */
 data class Quality(
     val formatId: String,
-    val height: Int,
+    val res: Int,             // the SHORT side: 1080 for both 1920x1080 and a 1080x1920 Short
+    val height: Int,          // the real pixel height, for yt-dlp's fallback selector
     val fps: Int,
     val codec: String,        // "H.264", "VP9", "AV1"
     val sizeBytes: Long,      // video + the M4A audio it will be merged with; 0 = unknown
     val hdr: Boolean = false, // only when YouTube offers nothing but HDR at this size
 ) {
     val isH264 get() = codec == "H.264"
-    val name get() = "${height}p" + if (fps > 30) "$fps" else ""
+    val name get() = "${res}p" + if (fps > 30) "$fps" else ""
+
+    /** VP9 plays on practically every phone up to 1080p; AV1, HDR and 1440p+ need newer hardware. */
+    val needsNewerPhone get() = codec == "AV1" || hdr || res >= 1440
 
     /** Plain-language name for people who don't think in pixels. */
     val friendlyName get() = when {
-        height >= 2160 -> "4K Ultra HD"
-        height >= 1440 -> "2K Quad HD"
-        height >= 1080 -> "Full HD"
-        height >= 720 -> "HD"
-        height >= 480 -> "Standard"
-        height >= 360 -> "Low"
+        res >= 4320 -> "8K"
+        res >= 2160 -> "4K Ultra HD"
+        res >= 1440 -> "2K Quad HD"
+        res >= 1080 -> "Full HD"
+        res >= 720 -> "HD"
+        res >= 480 -> "Standard"
+        res >= 360 -> "Low"
         else -> "Very low"
     }
 }
@@ -133,8 +138,15 @@ object Downloader {
                 it.optString("protocol").startsWith("http")      // DASH over https, not HLS
         }
 
+        // Name sizes by the short side, the way YouTube itself does: a vertical Short
+        // (1080x1920) is "1080p", not "1920p · 2K".
+        fun resOf(f: JSONObject): Int {
+            val h = f.optInt("height", 0); val w = f.optInt("width", 0)
+            return if (w > 0 && h > 0) minOf(w, h) else h
+        }
+
         val qualities = videoOnly
-            .groupBy { it.optInt("height") to (if (it.optDouble("fps", 0.0) > 30) 60 else 30) }
+            .groupBy { resOf(it) to (if (it.optDouble("fps", 0.0) > 30) 60 else 30) }
             .map { (_, group) ->
                 // SDR first: HDR streams (VP9.2 / AV1 with PQ or HLG) look washed-out on
                 // ordinary screens, are ~70 % bigger and many phones can't decode them.
@@ -147,6 +159,7 @@ object Downloader {
                 val video = sizeOf(best)
                 Quality(
                     formatId = best.getString("format_id"),
+                    res = resOf(best),
                     height = best.optInt("height"),
                     fps = best.optDouble("fps", 0.0).toInt(),
                     codec = codecOf(best.optString("vcodec")),
@@ -154,7 +167,13 @@ object Downloader {
                     hdr = isHdr(best),
                 )
             }
-            .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
+            .sortedWith(compareByDescending<Quality> { it.res }.thenByDescending { it.fps })
+            .let { all ->
+                // Below 720p, a VP9/AV1-only row (e.g. 480p60) next to a plain H.264 row of
+                // the same size only adds a "needs a newer phone" option nobody wants.
+                val h264Sizes = all.filter { it.isH264 }.map { it.res }.toSet()
+                all.filterNot { !it.isH264 && it.res < 720 && it.res in h264Sizes }
+            }
 
         if (qualities.isEmpty()) {
             // Typical for a stream that just ended: only live (HLS) formats exist for a while.
@@ -220,8 +239,13 @@ object Downloader {
             addOption("--socket-timeout", "20")
             addOption("--retries", "10")
             addOption("--fragment-retries", "10")
-            // The resolution goes in the name, so 720p and 1440p copies of one video don't collide.
-            val tag = if (format == Format.VIDEO) " %(height)sp" else ""
+            // The quality goes in the name ("1440p60"), so different copies of one video
+            // don't collide; it is the same name the picker showed.
+            val tag = when {
+                format != Format.VIDEO -> ""
+                quality != null -> " ${quality.name}"
+                else -> " %(height)sp"
+            }
             addOption("-o", "${dir.absolutePath}/%(title).150B [%(id)s]$tag.%(ext)s")
             when (format) {
                 Format.VIDEO -> {

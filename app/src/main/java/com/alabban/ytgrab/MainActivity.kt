@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
                 append(q.friendlyName)
                 if (q.fps > 30) append(" · smooth ${q.fps} fps")
                 if (q.hdr) append(" · HDR")
-                if (!q.isH264) append(" · needs a newer phone")
+                if (q.needsNewerPhone) append(" · needs a newer phone")
             }
             row.size.text = if (q.sizeBytes > 0) Formatter.formatShortFileSize(this, q.sizeBytes) else ""
             if (q == recommended) {
