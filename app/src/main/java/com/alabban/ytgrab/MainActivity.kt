@@ -19,6 +19,7 @@ import com.alabban.ytgrab.databinding.ItemQualityBinding
 import com.alabban.ytgrab.databinding.SheetQualityBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -198,7 +199,26 @@ class MainActivity : AppCompatActivity() {
         else -> "%d:%02d".format(sec / 60, sec % 60)
     }
 
+    /**
+     * Downloading the same video twice used to save "… (1).m4a" without a word.
+     * Now an existing copy is offered first.
+     */
     private fun runDownload(url: String, format: Format, details: VideoDetails? = null, quality: Quality? = null) {
+        if (details == null) return startService(url, format, null, quality)
+        lifecycleScope.launch {
+            val existing = withContext(Dispatchers.IO) { Downloader.findExisting(applicationContext, details, format, quality) }
+            if (existing == null) return@launch startService(url, format, details, quality)
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(R.string.dup_title)
+                .setMessage(getString(R.string.dup_message, existing.name))
+                .setPositiveButton(R.string.dup_open) { _, _ -> lastSaved = existing; openLast() }
+                .setNegativeButton(R.string.dup_again) { _, _ -> startService(url, format, details, quality) }
+                .setNeutralButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun startService(url: String, format: Format, details: VideoDetails?, quality: Quality?) {
         val what = quality?.name ?: if (format == Format.AUDIO) "audio" else "video"
         Session.state.value = UiState.Working(what, 0f, -1, "")
         // The download runs in a foreground service so Android keeps it alive when the

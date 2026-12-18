@@ -44,6 +44,7 @@ data class Quality(
 }
 
 data class VideoDetails(
+    val id: String,
     val title: String,
     val channel: String,
     val thumbnailUrl: String?,
@@ -181,6 +182,7 @@ object Downloader {
             throw AppError(AppError.Kind.NO_FORMATS)
         }
         return VideoDetails(
+            id = info.optString("id"),
             title = info.optString("title", "video"),
             channel = info.optString("channel", info.optString("uploader", "")),
             thumbnailUrl = info.optString("thumbnail").takeIf { it.startsWith("http") },
@@ -409,6 +411,33 @@ object Downloader {
         if (free < needed) throw AppError(AppError.Kind.NO_SPACE, listOf(needed, free))
     }
 
+    /**
+     * A copy of this video at this quality already in Download/YTGrab, if any.
+     * Matched by the "[id] 1080p.mp4" end of the name, which every download carries.
+     */
+    fun findExisting(ctx: Context, details: VideoDetails, format: Format, quality: Quality?): SavedFile? {
+        if (details.id.isBlank()) return null
+        val suffix = "[${details.id}]" +
+            (if (format == Format.VIDEO && quality != null) " ${quality.name}" else "") +
+            (if (format == Format.VIDEO) ".mp4" else ".m4a")
+        // "_" and "%" are LIKE wildcards, and video IDs can contain "_".
+        val escaped = suffix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        val cols = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE)
+        return runCatching {
+            ctx.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, cols,
+                "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? ESCAPE '\\' AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                arrayOf("%$escaped", "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_SUBDIR%"), null,
+            )?.use { c ->
+                if (!c.moveToFirst()) null else SavedFile(
+                    c.getString(1),
+                    android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)),
+                    c.getLong(2),
+                )
+            }
+        }.getOrNull()
+    }
+
     /** Deletes partial files left by a run that never finished. */
     fun clearWork(ctx: Context) {
         workDir(ctx).listFiles()?.forEach { it.deleteRecursively() }
@@ -464,7 +493,12 @@ object Downloader {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
-        return SavedFile(file.name, uri, file.length())
+        // Android renames on a clash ("… (1).mp4"); show the name it actually used.
+        val savedName = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull() ?: file.name
+        return SavedFile(savedName, uri, file.length())
     }
 
     /** The library only records a version after an in-app update; null means the built-in one. */

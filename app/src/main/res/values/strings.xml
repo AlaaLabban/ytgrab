@@ -76,4 +76,8 @@
     <string name="eta_seconds">%1$d s left</string>
     <string name="eta_minutes">about %1$d min left</string>
     <string name="eta_hours">about %1$d h %2$d min left</string>
+    <string name="dup_title">Already saved</string>
+    <string name="dup_message">You downloaded this before:\n\n%1$s</string>
+    <string name="dup_open">Play it</string>
+    <string name="dup_again">Download again</string>
 </resources>
