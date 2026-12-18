@@ -236,6 +236,11 @@ object Downloader {
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--newline")
+            // Machine-readable progress, one line per update. The library's own parser
+            // breaks on "ETA Unknown" and on downloads longer than an hour.
+            addOption("--progress-template",
+                "download:$PROGRESS_TAG %(progress.downloaded_bytes)s %(progress.total_bytes)s " +
+                    "%(progress.total_bytes_estimate)s %(info.format_id)s")
             addOption("--socket-timeout", "20")
             addOption("--retries", "10")
             addOption("--fragment-retries", "10")
@@ -271,10 +276,24 @@ object Downloader {
         // A dropped connection used to fail the download at once and lose everything.
         // Now: wait for the network to come back (up to 5 min), then run yt-dlp again;
         // it resumes the .part files left in the work folder instead of starting over.
+        val expected = if (format == Format.AUDIO) details?.audioBytes ?: 0 else quality?.sizeBytes ?: 0
+        val tracker = ProgressTracker(expected)
+        // yt-dlp reports ~50 times a second; redrawing that often keeps the screen busy
+        // and wastes battery, so pass on at most 4 updates a second.
+        var lastEmit = 0L
+        val relay: (Float, Long, String) -> Unit = { _, _, line ->
+            when {
+                line.startsWith(PROGRESS_TAG) -> tracker.parse(line)?.let { (pct, eta) ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit >= 250) { lastEmit = now; onProgress(pct, eta, DOWNLOADING) }
+                }
+                FINISHING_STEPS.any { line.startsWith(it) } -> onProgress(-1f, -1, FINISHING)
+            }
+        }
         var attempt = 0
         while (true) {
             try {
-                YoutubeDL.getInstance().execute(request, PROCESS_ID, onProgress)
+                YoutubeDL.getInstance().execute(request, PROCESS_ID, relay)
                 break
             } catch (e: Exception) {
                 if (cancelled.get() || e is YoutubeDL.CanceledException) throw e
@@ -289,14 +308,71 @@ object Downloader {
             ?.maxByOrNull { it.length() }
             ?: error("yt-dlp finished but produced no file")
 
-        return publish(ctx, produced, format)
+        onProgress(0f, -1, SAVING)
+        return publish(ctx, produced, format) { pct -> onProgress(pct, -1, SAVING) }
+    }
+
+    /**
+     * One percentage for the whole job. A video download is two tracks (video, then
+     * audio); reporting each on its own made the bar run to 100 % and start again.
+     */
+    private class ProgressTracker(private val expectedTotal: Long) {
+        private val done = LinkedHashMap<String, Long>()
+        private val total = LinkedHashMap<String, Long>()
+        private var lastBytes = 0L
+        private var lastTime = 0L
+        private var speed = 0.0   // bytes/s, smoothed
+
+        /** "<tag> downloaded total estimate format_id" → (percent, eta seconds) */
+        fun parse(line: String): Pair<Float, Long>? {
+            val t = line.removePrefix(PROGRESS_TAG).trim().split(" ")
+            if (t.size < 4) return null
+            val id = t[3]
+            val got = t[0].toDoubleOrNull()?.toLong() ?: return null
+            val size = t[1].toDoubleOrNull()?.toLong() ?: t[2].toDoubleOrNull()?.toLong() ?: 0L
+            done[id] = got
+            if (size > 0) total[id] = size
+            val sumDone = done.values.sum()
+            val denom = maxOf(expectedTotal, total.values.sum(), sumDone + 1)
+            val now = System.currentTimeMillis()
+            if (lastTime > 0 && now > lastTime && sumDone >= lastBytes) {
+                val instant = (sumDone - lastBytes) * 1000.0 / (now - lastTime)
+                speed = if (speed == 0.0) instant else speed * 0.8 + instant * 0.2
+            }
+            lastBytes = sumDone; lastTime = now
+            val eta = if (speed > 1) ((denom - sumDone) / speed).toLong() else -1
+            return (sumDone * 100f / denom).coerceIn(0f, 99.9f) to eta
+        }
     }
 
     private const val LOW_SPACE = 100L shl 20
     private const val INFO_MAX_AGE_MS = 3L * 60 * 60 * 1000
     private const val MAX_NETWORK_RETRIES = 3
-    /** Sent through the progress callback while the download waits for the internet. */
+    /** Stage markers sent through the progress callback's text argument. */
     const val WAITING_FOR_NETWORK = "[ytgrab] waiting for network"
+    const val DOWNLOADING = "[ytgrab] downloading"
+    const val FINISHING = "[ytgrab] finishing"
+    const val SAVING = "[ytgrab] saving"
+    private const val PROGRESS_TAG = "[ytg-progress]"
+    private val FINISHING_STEPS = listOf("[Merger]", "[ExtractAudio]", "[FixupM4a]", "[FixupM3u8]",
+        "[Metadata]", "[EmbedThumbnail]", "[VideoRemuxer]", "[ThumbnailsConvertor]")
+
+    /** Shared by the screen and the notification. */
+    fun progressText(ctx: Context, percent: Float, eta: Long, stage: String): String = when (stage) {
+        WAITING_FOR_NETWORK -> ctx.getString(R.string.st_waiting_network)
+        FINISHING -> ctx.getString(R.string.st_finishing)
+        SAVING -> ctx.getString(R.string.st_saving, percent.toInt())
+        DOWNLOADING -> if (percent < 0) ctx.getString(R.string.st_waiting) else {
+            val left = when {
+                eta >= 3600 -> ctx.getString(R.string.eta_hours, eta / 3600, eta / 60 % 60)
+                eta >= 60 -> ctx.getString(R.string.eta_minutes, (eta + 30) / 60)
+                eta > 0 -> ctx.getString(R.string.eta_seconds, eta)
+                else -> ""
+            }
+            "${percent.toInt()}%" + if (left.isNotEmpty()) " · $left" else ""
+        }
+        else -> ctx.getString(R.string.st_waiting)
+    }
 
     private fun looksLikeNetwork(ctx: Context, e: Exception): Boolean =
         !Errors.isOnline(ctx) || Errors.explain(ctx, e, "https://youtu.be/x").title == ctx.getString(R.string.t_offline) ||
@@ -339,7 +415,7 @@ object Downloader {
         YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
     }
 
-    private fun publish(ctx: Context, file: File, format: Format): SavedFile {
+    private fun publish(ctx: Context, file: File, format: Format, onSaved: (Float) -> Unit): SavedFile {
         val mime = when {
             file.extension.equals("mp4", true) -> "video/mp4"
             file.extension.equals("m4a", true) -> "audio/mp4"
@@ -360,12 +436,18 @@ object Downloader {
             resolver.openOutputStream(uri)!!.use { out ->
                 file.inputStream().use { input ->
                     val buf = ByteArray(1 shl 20)
+                    val size = file.length().coerceAtLeast(1)
+                    var copied = 0L
+                    var lastReport = 0L
                     while (true) {
                         // Cancel used to do nothing once yt-dlp had finished.
                         if (cancelled.get()) throw YoutubeDL.CanceledException()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
+                        copied += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReport > 300) { lastReport = now; onSaved(copied * 100f / size) }
                     }
                 }
             }

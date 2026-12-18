@@ -289,23 +289,14 @@ class MainActivity : AppCompatActivity() {
             UiState.Fetching -> setStatus(getString(R.string.st_fetching), getString(R.string.st_fetching_detail))
             is UiState.Working -> {
                 val title = getString(R.string.st_downloading, state.what)
-                when {
-                    state.percent > 0f -> {
-                        b.progress.isIndeterminate = false
-                        b.progress.setProgressCompat(state.percent.toInt(), true)
-                        val eta = when {
-                            state.eta >= 60 -> " · about ${state.eta / 60} min left"
-                            state.eta > 0 -> " · ${state.eta} s left"
-                            else -> ""
-                        }
-                        setStatus(title, "${state.percent.toInt()}%$eta", indeterminate = false)
-                    }
-                    state.line == Downloader.WAITING_FOR_NETWORK ->
-                        setStatus(title, getString(R.string.st_waiting_network))
-                    state.line.contains("Merger") || state.line.contains("ExtractAudio") ->
-                        setStatus(title, getString(R.string.st_finishing))
-                    else -> setStatus(title, getString(R.string.st_waiting))
+                val determinate = state.percent >= 0 &&
+                    (state.line == Downloader.DOWNLOADING || state.line == Downloader.SAVING)
+                if (determinate) {
+                    b.progress.isIndeterminate = false
+                    b.progress.setProgressCompat(state.percent.toInt(), true)
                 }
+                setStatus(title, Downloader.progressText(this, state.percent, state.eta, state.line),
+                    indeterminate = !determinate)
             }
             is UiState.Done -> {
                 lastSaved = state.file
